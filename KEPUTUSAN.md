@@ -19,3 +19,64 @@ Menolak teks kosong/non-teks, kunci salah tipe/panjang, format atau versi tidak 
 
 ## Batasan
 Kehilangan kunci membuat catatan tidak dapat dipulihkan. Keamanan file kunci bergantung pada izin akun/perangkat. Contoh ini untuk demonstrasi; produksi memerlukan kontrol akses, rotasi, dan pencadangan aman.
+
+---
+
+# Draf Keputusan — Checkpoint 3 Tugas 3: Pengelolaan Kunci (Eksperimen Pekan 11)
+
+## Kebutuhan
+
+Fitur enkripsi catatan Secure Notes memakai kunci simetris AES-256 dan pasangan Ed25519. Kuncinya harus dikelola sepanjang **siklus hidup** mengikuti kerangka NIST SP 800-57 Part 1 dan OWASP Key Management Cheat Sheet:
+
+1. **Pembangkitan** — kunci dibangkitkan dari CSPRNG sistem operasi (`AESGCM.generate_key(256)`, `Ed25519PrivateKey.generate()`); tidak ada kunci statis/konstan.
+2. **Penyimpanan** — kunci disimpan di luar repository (`%LOCALAPPDATA%\SecureNotes\...`), tidak pernah di-commit, dengan akses file dibatasi ke akun pemilik (POSIX `0600`; Windows memakai ACL akun pengguna secara bawaan).
+3. **Penggunaan** — kunci dipakai enkripsi/dekripsi AES-256-GCM (nonce 12 byte baru per enkripsi) dan penandatanganan/verifikasi Ed25519.
+4. **Rotasi** — `KeyManager.rotate_key()` membangkitkan kunci baru dan menjadikannya aktif; kunci lama masih tersedia untuk membuka catatan yang dibuat sebelum rotasi (setiap envelope menyimpan `key_version`).
+5. **Pencabutan** — `KeyManager.revoke_key(version)` menghapus kunci; dekripsi data dengan kunci yang dicabut ditolak (gagal tertutup).
+6. **Pemusnahan** — saat kunci tidak lagi diperlukan, file kunci dimusnahkan secara aman (overwrite beberapa pass lalu dihapus) dan sisa kunci di memori di-nol-kan (zeroing buffer).
+
+Kebutuhan khusus yang mendorong eksperimen: status quo belum memiliki tahap **pemusnahan** dan pembatasan akses file belum dieksplisitkan, padahal kunci kompromi/kunci sisa di disk adalah risiko nyata dalam kerangka NIST/OWASP.
+
+## Alternatif yang dibandingkan
+
+**Alternatif A — Status quo (KeyManager terversi + file kunci tanpa pemusnahan aman).**
+Kunci simetris dikelola in-memory oleh `KeyManager` (rotasi + pencabutan), kunci Ed25519 berupa file PEM di folder signing di luar repository. Tidak ada prosedur pemusnahan aman: file kunci lama/placeholder dihapus biasa (`unlink`), dan buffer kunci bisa tetap ada di memori.
+
+**Alternatif B — Status quo + tahap pemusnahan aman dan penyimpanan dengan akses dibatasi.**
+Semua kemampuan A, ditambah: (1) `store_*` menyimpan file kunci dengan akses dibatasi; (2) `destroy_key_file()` melakukan overwrite beberapa pass dengan data acak + `fsync` sebelum menghapus file; (3) `zeroize_buffer()` meng-nol-kan buffer kunci simetris di memori setelah kunci tidak dipakai. Implementasi prototipe murni Python (`os.urandom`, `r+b`, `fsync`), tanpa dependensi baru.
+
+## Kriteria perbandingan
+
+| Kriteria | A (status quo) | B (A + pemusnahan aman) |
+|---|---|---|
+| Ketepatan konsep siklus hidup (NIST 800-57: generate–store–use–rotate/revoke–destroy) | ❌ tahap destroy tidak ada | ✅ enam tahap lengkap |
+| Risiko kunci sisa di disk setelah pencabutan | Ada — file dihapus biasa, isi dapat dipulihkan oleh alat forensik | Kecil — isi di-overwrite sebelum dihapus (best effort pada SSD/sistem file copy-on-write) |
+| Risiko kunci sisa di memori | Ada — buffer kunci dirilis ke GC tanpa penghapusan eksplisit | Kecil — buffer di-nol-kan secara eksplisit |
+| Kompleksitas implementasi | Rendah (sudah jadi) | Rendah–sedang (~60 baris Python murni, tanpa dependensi baru) |
+| Kompatibilitas dengan CP1/CP2 | ✅ tidak berubah | ✅ tidak berubah (fungsi kripto yang ada tidak disentuh; eksperimen berdiri sendiri) |
+| Dampak terhadap data lama saat rotasi | Tetap aman (kunci lama tersimpan terversi) | Tetap aman (perilaku rotasi tidak berubah) |
+| Kesesuaian untuk prototipe akademik | Cukup | Lebih baik — mendemonstrasikan seluruh tahap yang dituntut checkpoint |
+
+## Keputusan
+
+Dipilih **Alternatif B**, diimplementasikan pada `eksperimen_key_management.py` dengan uji `tests/test_key_lifecycle.py` (K1–K6 + siklus end-to-end). Alasan:
+
+1. Menuntaskan kebutuhan siklus hidup 6 tahap yang diminta checkpoint (ketepatan konsep NIST/OWASP) tanpa mengubah perilaku fungsi kripto yang sudah ada di CP1/CP2.
+2. Pemusnahan aman menutup celah nyata pada tahap akhir siklus hidup kunci, dengan biaya implementasi kecil dan risiko serendah alternatif lain.
+3. Rotasi/pencabutan terversi dari `KeyManager` dipertahankan karena sudah teruji dan memberi data lama tetap terbuka sementara kunci dicabut gagal tertutup.
+
+**Alternatif yang tidak dipilih:** OS keystore/DPAPI Windows untuk penyimpanan kunci — dari sisi keamanan lebih baik, tetapi menambah dependensi/kompleksitas dan mengikat eksperimen ke platform Windows saja; dicatat sebagai langkah lanjutan untuk versi produksi.
+
+## Eksperimen yang berjalan
+
+```powershell
+python eksperimen_key_management.py   # demo 6 tahap siklus hidup kunci
+python -m pytest -v                   # uji otomatis K1–K6 + end-to-end
+```
+
+Output per tahap dicetak (pembangkitan → penyimpanan → penggunaan → rotasi → pencabutan → pemusnahan); file kunci eksperimen dibuat di folder temporer sementara dan tidak pernah masuk repository.
+
+## Rujukan
+
+- NIST SP 800-57 Part 1 Rev. 5 — Recommendation for Key Management: Part 1 — General.
+- OWASP Key Management Cheat Sheet.
