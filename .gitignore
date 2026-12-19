@@ -1,1 +1,5 @@
-__pycache__/\n*.py[cod]\n.venv/\nvenv/\n.env\n*.key\nsecrets/\n
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.pem
+*.key
