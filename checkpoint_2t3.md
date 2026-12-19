@@ -1,7 +1,7 @@
 # Checkpoint 2 Tugas 3 — Integrasi Alur Utama (Secure Notes)
 
 Repository: https://github.com/KenzoR34/105224048_kripto (cabang `cp`)
-Commit yang diperiksa: *(diisi setelah commit final)*
+Commit yang diperiksa: https://github.com/KenzoR34/105224048_kripto/commit/76aa6f05e8f91d3f7b1caf9cb33e03e62a6cf74f
 
 ## 1. Alur data terintegrasi (masukan → proses → keluaran)
 
