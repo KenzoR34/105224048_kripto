@@ -24,6 +24,13 @@ Kehilangan kunci membuat catatan tidak dapat dipulihkan. Keamanan file kunci ber
 
 # Draf Keputusan — Checkpoint 3 Tugas 3: Pengelolaan Kunci (Eksperimen Pekan 11)
 
+## Masalah, pengguna, ancaman, dan cara kerja
+
+- **Masalah:** fitur enkripsi catatan hanya aman selama kuncinya dikelola dengan benar. Kunci yang dibangkitkan lemah, disimpan sembarangan, tidak pernah dirotasi/dicabut, atau ditinggalkan di disk setelah tidak dipakai membuat seluruh kerahasiaan catatan jatuh meskipun algoritma enkripsinya kuat.
+- **Pengguna:** pemilik catatan pada perangkatnya sendiri (prototipe akademik individual) — orang yang menulis dan membuka catatan terenkripsi serta bertanggung jawab atas berkas kunci di perangkatnya.
+- **Ancaman yang dijawab:** (1) pembacaan file kunci oleh pihak/pemroses lain di perangkat (dijawab penyimpanan di luar repository + akses file dibatasi); (2) kunci kompromi yang terus dipakai (dijawab rotasi + pencabutan gagal tertutup); (3) kunci sisa yang dapat dipulihkan forensik dari disk atau memori setelah dianggap terhapus (dijawab pemusnahan aman: overwrite + zeroing); (4) penggunaan ulang nonce (dijawab nonce baru dari `os.urandom` per enkripsi).
+- **Cara kerja (terintegrasi dengan produk):** fitur enkripsi catatan memakai kunci yang dikelola `KeyManager` (versi, rotasi, pencabutan); envelope menyimpan `key_version` sehingga catatan lama tetap terbuka setelah rotasi, sementara kunci yang dicabut menolak dekripsi. Eksperimen (`eksperimen_key_management.py`) menjalankan seluruh siklus hidup kunci dan menjadi bukti cara kerja yang diikat keputusan ini.
+
 ## Kebutuhan
 
 Fitur enkripsi catatan Secure Notes memakai kunci simetris AES-256 dan pasangan Ed25519. Kuncinya harus dikelola sepanjang **siklus hidup** mengikuti kerangka NIST SP 800-57 Part 1 dan OWASP Key Management Cheat Sheet:
