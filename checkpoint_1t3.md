@@ -26,7 +26,7 @@ Tanda tangan digital memberi bukti integritas dan penguasaan kunci privat; tanda
 
 ```powershell
 python -m pip install -r requirements.txt
-python checkpoint1_signature_demo.py
+python checkpoint1_demo.py
 python -m pytest -v
 ```
 
